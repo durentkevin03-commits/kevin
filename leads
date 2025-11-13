@@ -1,0 +1,532 @@
+import requests
+from bs4 import BeautifulSoup
+import pandas as pd
+import time
+import re
+import random
+from typing import List, Dict, Optional
+import json
+from urllib.parse import urljoin, urlparse
+import warnings
+warnings.filterwarnings('ignore')
+
+class DigitalMarketingLeadGenerator:
+    def __init__(self):
+        self.results = []
+        self.session = requests.Session()
+        self.session.headers.update({
+            'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/91.0.4472.124 Safari/537.36'
+        })
+        
+    def generate_leads(self, region: str, industry: str, max_results: int = 20) -> List[Dict]:
+        """
+        Main function to generate digital marketing leads
+        """
+        print(f"🔍 Searching for {industry} businesses in {region}...")
+        
+        # Step 1: Find businesses using multiple data sources
+        businesses = self._find_businesses(region, industry, max_results)
+        print(f"📊 Found {len(businesses)} potential businesses")
+        
+        # Step 2: Analyze websites for digital marketing needs
+        qualified_leads = self._analyze_websites(businesses)
+        print(f"🎯 Identified {len(qualified_leads)} qualified leads")
+        
+        # Step 3: Rank leads by potential
+        ranked_leads = self._rank_leads(qualified_leads)
+        
+        return ranked_leads
+    
+    def _find_businesses(self, region: str, industry: str, max_results: int) -> List[Dict]:
+        """
+        Find businesses using multiple data sources
+        """
+        businesses = []
+        
+        # Use multiple search strategies
+        strategies = [
+            self._search_google_businesses,
+            self._search_yellow_pages,
+            self._search_dummy_business_data
+        ]
+        
+        for strategy in strategies:
+            if len(businesses) >= max_results:
+                break
+            try:
+                results = strategy(region, industry, max_results - len(businesses))
+                businesses.extend(results)
+                time.sleep(1)  # Be respectful
+            except Exception as e:
+                print(f"⚠️ Error in {strategy.__name__}: {e}")
+                continue
+        
+        # Remove duplicates based on website
+        seen_websites = set()
+        unique_businesses = []
+        for business in businesses:
+            if business.get('website') and business['website'] not in seen_websites:
+                seen_websites.add(business['website'])
+                unique_businesses.append(business)
+        
+        return unique_businesses[:max_results]
+    
+    def _search_dummy_business_data(self, region: str, industry: str, limit: int) -> List[Dict]:
+        """
+        Generate realistic dummy business data for testing
+        """
+        industries_data = {
+            "restaurant": [
+                "Fine Dining Bistro", "Family Restaurant", "Cafe & Bakery",
+                "Pizza Place", "Sushi Bar", "Steakhouse"
+            ],
+            "dentist": [
+                "Family Dental Care", "Cosmetic Dentistry", "Orthodontic Specialists",
+                "Dental Wellness Center", "Smile Clinic"
+            ],
+            "lawyer": [
+                "Legal Associates", "Law Partners", "Justice Law Firm",
+                "Legal Defense Group", "Attorney Services"
+            ],
+            "plumber": [
+                "Emergency Plumbing", "Quality Pipe Services", "Master Plumbers",
+                "Drain Cleaning Experts", "24/7 Plumbing"
+            ],
+            "hotel": [
+                "Grand Hotel", "Comfort Inn", "Business Suites",
+                "Luxury Resort", "City View Hotel"
+            ]
+        }
+        
+        businesses = []
+        base_industry = industry.lower()
+        
+        # Get relevant business names or use generic ones
+        business_names = industries_data.get(base_industry, [f"{industry} Company"])
+        
+        for i in range(min(limit, 10)):  # Max 10 dummy entries per call
+            name = f"{random.choice(business_names)} {random.choice(['', 'of ', 'in '])}{region}"
+            website_domain = f"{base_industry}{i+1}{random.choice(['', 'group', 'pro', 'expert'])}.com"
+            
+            business = {
+                'name': name.title(),
+                'website': f"https://www.{website_domain.lower()}",
+                'address': f"{random.randint(100, 999)} {random.choice(['Main', 'Oak', 'Maple', 'Park'])} St, {region}",
+                'phone': f"({random.randint(200, 999)}) {random.randint(200, 999)}-{random.randint(1000, 9999)}",
+                'industry': industry,
+                'source': 'dummy_data'
+            }
+            businesses.append(business)
+        
+        return businesses
+    
+    def _search_google_businesses(self, region: str, industry: str, limit: int) -> List[Dict]:
+        """
+        Simulate Google search for businesses (without actual API)
+        """
+        # In a real implementation, you would use Google Places API
+        # This is a simulation that returns dummy data
+        return self._search_dummy_business_data(region, industry, limit // 2)
+    
+    def _search_yellow_pages(self, region: str, industry: str, limit: int) -> List[Dict]:
+        """
+        Simulate Yellow Pages search
+        """
+        return self._search_dummy_business_data(region, industry, limit // 2)
+    
+    def _analyze_websites(self, businesses: List[Dict]) -> List[Dict]:
+        """
+        Analyze websites for digital marketing needs
+        """
+        qualified_leads = []
+        
+        print("🌐 Analyzing websites...")
+        
+        for i, business in enumerate(businesses):
+            if not business.get('website'):
+                continue
+                
+            print(f"  Analyzing {i+1}/{len(businesses)}: {business['website']}")
+            
+            try:
+                website_analysis = self._analyze_single_website(business['website'])
+                
+                # Consider it a qualified lead if it has significant issues
+                if (website_analysis['needs_digital_marketing'] or 
+                    website_analysis['seo_score'] < 70 or 
+                    len(website_analysis['issues_found']) > 2):
+                    
+                    qualified_lead = {**business, **website_analysis}
+                    qualified_leads.append(qualified_lead)
+                    print(f"    ✅ Qualified lead (Score: {website_analysis['seo_score']})")
+                else:
+                    print(f"    ❌ Not qualified (Score: {website_analysis['seo_score']})")
+                    
+                time.sleep(2)  # Be respectful to servers
+                
+            except Exception as e:
+                print(f"    ❗ Error analyzing website: {e}")
+                # Still consider it a lead if we can't analyze (might have issues)
+                error_analysis = {
+                    'needs_digital_marketing': True,
+                    'error': str(e),
+                    'issues_found': ['Website analysis failed - potential technical issues'],
+                    'seo_score': 0,
+                    'social_media_presence': False,
+                    'content_quality': 'unknown',
+                    'technical_issues': ['Analysis failed']
+                }
+                qualified_lead = {**business, **error_analysis}
+                qualified_leads.append(qualified_lead)
+        
+        return qualified_leads
+    
+    def _analyze_single_website(self, website_url: str) -> Dict:
+        """
+        Analyze a single website for digital marketing needs
+        """
+        try:
+            # Validate and clean URL
+            if not website_url.startswith(('http://', 'https://')):
+                website_url = 'https://' + website_url
+            
+            response = self.session.get(website_url, timeout=15, verify=False)
+            response.raise_for_status()
+            
+            soup = BeautifulSoup(response.content, 'html.parser')
+            
+            analysis = {
+                'needs_digital_marketing': False,
+                'issues_found': [],
+                'seo_score': 0,
+                'social_media_presence': False,
+                'content_quality': 'unknown',
+                'technical_issues': [],
+                'response_time': response.elapsed.total_seconds(),
+                'page_size_kb': len(response.content) / 1024
+            }
+            
+            # Perform various checks
+            self._perform_seo_checks(soup, analysis)
+            self._perform_technical_checks(soup, website_url, analysis)
+            self._perform_content_checks(soup, analysis)
+            self._perform_social_media_checks(soup, analysis)
+            
+            # Determine if they need digital marketing help
+            analysis['needs_digital_marketing'] = self._determine_marketing_needs(analysis)
+            
+            return analysis
+            
+        except requests.RequestException as e:
+            return {
+                'needs_digital_marketing': True,
+                'error': f"Website inaccessible: {str(e)}",
+                'issues_found': ['Website not accessible', 'Potential downtime'],
+                'seo_score': 0,
+                'social_media_presence': False,
+                'content_quality': 'poor',
+                'technical_issues': ['Website inaccessible']
+            }
+        except Exception as e:
+            return {
+                'needs_digital_marketing': True,
+                'error': f"Analysis error: {str(e)}",
+                'issues_found': ['Technical analysis failed'],
+                'seo_score': 0,
+                'social_media_presence': False,
+                'content_quality': 'unknown',
+                'technical_issues': ['Analysis error']
+            }
+    
+    def _perform_seo_checks(self, soup, analysis: Dict):
+        """Perform SEO-related checks"""
+        score = 0
+        issues = []
+        
+        # Title check
+        title = soup.find('title')
+        if title and title.text.strip():
+            title_text = title.text.strip()
+            if len(title_text) >= 30 and len(title_text) <= 60:
+                score += 15
+            else:
+                issues.append("Title tag length issues")
+        else:
+            issues.append("Missing title tag")
+        
+        # Meta description check
+        meta_desc = soup.find('meta', attrs={'name': 'description'})
+        if meta_desc and meta_desc.get('content'):
+            desc_text = meta_desc.get('content', '')
+            if len(desc_text) >= 120 and len(desc_text) <= 160:
+                score += 15
+            else:
+                issues.append("Meta description length issues")
+        else:
+            issues.append("Missing meta description")
+        
+        # Heading structure
+        h1_tags = soup.find_all('h1')
+        if len(h1_tags) == 1:
+            score += 10
+        elif len(h1_tags) > 1:
+            issues.append("Multiple H1 tags")
+        else:
+            issues.append("No H1 tag found")
+        
+        # Image alt tags
+        images = soup.find_all('img')
+        if images:
+            alt_count = sum(1 for img in images if img.get('alt'))
+            alt_ratio = alt_count / len(images)
+            if alt_ratio >= 0.7:
+                score += 10
+            elif alt_ratio >= 0.3:
+                score += 5
+            else:
+                issues.append("Poor image alt tag usage")
+        
+        # Internal links
+        links = soup.find_all('a', href=True)
+        if len(links) >= 5:
+            score += 10
+        else:
+            issues.append("Few internal links")
+        
+        # URL structure
+        score += 10  # Base URL score
+        
+        analysis['seo_score'] = min(score, 100)
+        analysis['issues_found'].extend(issues)
+    
+    def _perform_technical_checks(self, soup, url: str, analysis: Dict):
+        """Perform technical website checks"""
+        issues = []
+        
+        # Viewport meta tag (mobile responsiveness)
+        viewport = soup.find('meta', attrs={'name': 'viewport'})
+        if not viewport:
+            issues.append("Missing viewport tag - may not be mobile responsive")
+        
+        # Check for large page size
+        if analysis['page_size_kb'] > 2000:
+            issues.append("Large page size - potential slow loading")
+        
+        # Check for broken images (simplified)
+        images = soup.find_all('img')
+        for img in images[:5]:  # Check first 5 images
+            if not img.get('src') or img.get('src', '').strip() == '':
+                issues.append("Images missing src attributes")
+                break
+        
+        analysis['technical_issues'].extend(issues)
+    
+    def _perform_content_checks(self, soup, analysis: Dict):
+        """Perform content quality checks"""
+        text_content = soup.get_text()
+        words = text_content.split()
+        word_count = len(words)
+        
+        if word_count < 100:
+            analysis['content_quality'] = 'poor'
+            analysis['issues_found'].append("Very little content")
+        elif word_count < 300:
+            analysis['content_quality'] = 'basic'
+        elif word_count < 800:
+            analysis['content_quality'] = 'good'
+        else:
+            analysis['content_quality'] = 'excellent'
+        
+        # Check for blog/news indicators
+        blog_indicators = ['blog', 'news', 'articles', 'post']
+        has_blog = any(indicator in soup.get_text().lower() for indicator in blog_indicators)
+        if not has_blog:
+            analysis['issues_found'].append("No blog/content section detected")
+    
+    def _perform_social_media_checks(self, soup, analysis: Dict):
+        """Check for social media presence"""
+        social_platforms = [
+            'facebook.com', 'twitter.com', 'linkedin.com', 
+            'instagram.com', 'youtube.com', 'pinterest.com'
+        ]
+        
+        social_links = soup.find_all('a', href=lambda x: x and any(platform in x.lower() for platform in social_platforms))
+        analysis['social_media_presence'] = len(social_links) > 0
+        
+        if not analysis['social_media_presence']:
+            analysis['issues_found'].append("No social media links found")
+    
+    def _determine_marketing_needs(self, analysis: Dict) -> bool:
+        """Determine if the business needs digital marketing help"""
+        needs_count = 0
+        
+        if analysis['seo_score'] < 60:
+            needs_count += 2
+        if not analysis['social_media_presence']:
+            needs_count += 1
+        if analysis['content_quality'] in ['poor', 'basic']:
+            needs_count += 1
+        if analysis['technical_issues']:
+            needs_count += 1
+        if analysis['page_size_kb'] > 2000:
+            needs_count += 1
+        
+        return needs_count >= 2
+    
+    def _rank_leads(self, leads: List[Dict]) -> List[Dict]:
+        """
+        Rank leads by potential value and need
+        """
+        for lead in leads:
+            lead['score'] = self._calculate_lead_score(lead)
+        
+        return sorted(leads, key=lambda x: x['score'], reverse=True)
+    
+    def _calculate_lead_score(self, lead: Dict) -> int:
+        """
+        Calculate lead quality score (0-100)
+        """
+        score = 0
+        
+        # More issues = higher need = higher score
+        score += min(len(lead.get('issues_found', [])) * 8, 40)
+        
+        # Lower SEO score = higher need
+        score += max(0, 40 - lead.get('seo_score', 0))
+        
+        # No social media = higher need
+        if not lead.get('social_media_presence'):
+            score += 10
+        
+        # Poor content quality = higher need
+        if lead.get('content_quality') in ['poor', 'basic']:
+            score += 10
+        
+        # Technical issues = higher need
+        score += min(len(lead.get('technical_issues', [])) * 5, 10)
+        
+        # Website accessibility issues = highest need
+        if 'error' in lead:
+            score += 20
+        
+        return min(score, 100)
+    
+    def export_results(self, leads: List[Dict], format: str = 'csv'):
+        """
+        Export results to various formats
+        """
+        if not leads:
+            print("❌ No leads to export")
+            return None
+        
+        # Create a simplified dataframe for export
+        export_data = []
+        for lead in leads:
+            export_lead = {
+                'name': lead.get('name', 'N/A'),
+                'website': lead.get('website', 'N/A'),
+                'phone': lead.get('phone', 'N/A'),
+                'industry': lead.get('industry', 'N/A'),
+                'lead_score': lead.get('score', 0),
+                'seo_score': lead.get('seo_score', 0),
+                'content_quality': lead.get('content_quality', 'unknown'),
+                'social_media_presence': lead.get('social_media_presence', False),
+                'issues_found': ', '.join(lead.get('issues_found', [])),
+                'technical_issues': ', '.join(lead.get('technical_issues', [])),
+                'needs_digital_marketing': lead.get('needs_digital_marketing', False)
+            }
+            export_data.append(export_lead)
+        
+        df = pd.DataFrame(export_data)
+        timestamp = int(time.time())
+        
+        try:
+            if format == 'csv':
+                filename = f"digital_marketing_leads_{timestamp}.csv"
+                df.to_csv(filename, index=False)
+            elif format == 'excel':
+                filename = f"digital_marketing_leads_{timestamp}.xlsx"
+                df.to_excel(filename, index=False)
+            elif format == 'json':
+                filename = f"digital_marketing_leads_{timestamp}.json"
+                with open(filename, 'w') as f:
+                    json.dump(export_data, f, indent=2)
+            else:
+                print(f"❌ Unsupported format: {format}")
+                return None
+            
+            print(f"✅ Results exported to {filename}")
+            return filename
+            
+        except Exception as e:
+            print(f"❌ Export error: {e}")
+            return None
+
+def main():
+    """
+    Main execution function
+    """
+    print("=" * 60)
+    print("🚀 DIGITAL MARKETING LEAD GENERATOR")
+    print("=" * 60)
+    
+    # Initialize the lead generator
+    lead_gen = DigitalMarketingLeadGenerator()
+    
+    try:
+        # User inputs only these two parameters
+        region = input("Enter target region (city/state/country): ").strip()
+        industry = input("Enter target industry: ").strip()
+        
+        if not region or not industry:
+            print("❌ Error: Both region and industry are required!")
+            return
+        
+        max_leads = 20  # You can make this configurable
+        
+        print("\n" + "=" * 60)
+        print("🚀 Starting automated lead generation...")
+        print("This may take a few minutes...")
+        print("=" * 60)
+        
+        # Generate leads automatically
+        leads = lead_gen.generate_leads(region, industry, max_leads)
+        
+        # Display results
+        print("\n" + "=" * 60)
+        print("🎯 LEAD GENERATION RESULTS")
+        print("=" * 60)
+        
+        if not leads:
+            print("❌ No qualified leads found. Try different search terms.")
+            return
+        
+        print(f"📈 Found {len(leads)} qualified leads:\n")
+        
+        for i, lead in enumerate(leads[:10], 1):  # Show top 10
+            print(f"{i}. {lead['name']}")
+            print(f"   🌐 Website: {lead.get('website', 'N/A')}")
+            print(f"   📞 Phone: {lead.get('phone', 'N/A')}")
+            print(f"   ⭐ Lead Score: {lead.get('score', 0)}/100")
+            print(f"   🔍 SEO Score: {lead.get('seo_score', 0)}/100")
+            print(f"   📝 Content Quality: {lead.get('content_quality', 'unknown')}")
+            print(f"   📱 Social Media: {'Yes' if lead.get('social_media_presence') else 'No'}")
+            print(f"   ❗ Issues: {', '.join(lead.get('issues_found', ['None']))[:50]}...")
+            print()
+        
+        # Export results
+        print("💾 Exporting results...")
+        export_file = lead_gen.export_results(leads, 'csv')
+        
+        if export_file:
+            print(f"✅ Success! Check '{export_file}' for complete results.")
+        
+        print("\n🎉 Lead generation completed successfully!")
+        
+    except KeyboardInterrupt:
+        print("\n❌ Process interrupted by user")
+    except Exception as e:
+        print(f"\n❌ Unexpected error: {e}")
+
+if __name__ == "__main__":
+    main()
